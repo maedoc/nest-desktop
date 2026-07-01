@@ -88,7 +88,28 @@ export class NESTCopyModel extends BaseObj {
     if (renameNew) this.newModelId = value + "_copied" + (this.idx + 1);
     this._existingModelId = value;
 
+    // Preserve current custom parameter values before reinitializing.
+    const customValues: Record<string, TParamValue> = {};
+    this.paramsAll.forEach((param: NESTCopyModelParameter) => {
+      const modelDefault = param.options?.defaultValue ?? null;
+      const val = param.value;
+      if (val !== null && val !== modelDefault) {
+        customValues[param.id] = val as TParamValue;
+      }
+    });
+
     this.initParameters();
+
+    // Reapply preserved custom values to new parameters.
+    if (this.model) {
+      this.model.paramsAll.forEach((modelParam: ModelParameter) => {
+        if (customValues[modelParam.id] !== undefined) {
+          const param = this._params[modelParam.id];
+          if (param) param.value = customValues[modelParam.id];
+        }
+      });
+    }
+
     this.changes();
   }
 
@@ -352,10 +373,12 @@ export class NESTCopyModel extends BaseObj {
         if (paramsProps && paramsProps.length > 0) {
           const modelParamProps = paramsProps.find((paramProps: IParamProps) => paramProps.id === modelParam.id);
           if (modelParamProps) {
+            // Use the model param's toJSON() to get clean IParamProps, then
+            // overlay saved values from modelParamProps on top so they win.
             this.addParameter(
               {
+                ...modelParam.toJSON(),
                 ...modelParamProps,
-                ...modelParam,
               },
               true,
             );
